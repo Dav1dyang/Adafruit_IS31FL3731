@@ -271,3 +271,124 @@ uint8_t Adafruit_IS31FL3731::readRegister8(uint8_t bank, uint8_t reg) {
 
   return val;
 }
+
+/* ===== Adafruit_IS31FL3731_Matrix ===== */
+
+/**************************************************************************/
+/*!
+    @brief Constructor for Matrix mode
+    @param matrix Which matrix to use: IS31_MATRIX_A, IS31_MATRIX_B, or
+                  IS31_MATRIX_BOTH
+*/
+/**************************************************************************/
+Adafruit_IS31FL3731_Matrix::Adafruit_IS31FL3731_Matrix(
+    IS31FL3731_MatrixType matrix)
+    : Adafruit_IS31FL3731((matrix == IS31_MATRIX_BOTH) ? 16 : 8, 9),
+      _matrixMode(matrix) {}
+
+/**************************************************************************/
+/*!
+    @brief Initialize hardware, configure LED enable registers for the
+           selected matrix, and clear display
+    @param addr The I2C address we expect to find the chip at
+    @param theWire The TwoWire I2C bus device to use, defaults to &Wire
+    @returns True on success, false if chip isn't found
+*/
+/**************************************************************************/
+bool Adafruit_IS31FL3731_Matrix::begin(uint8_t addr, TwoWire *theWire) {
+  if (!Adafruit_IS31FL3731::begin(addr, theWire))
+    return false;
+
+  // Parent begin() already enabled all LEDs (0xFF for regs 0x00-0x11).
+  // Reconfigure LED control registers for the selected matrix.
+  if (_matrixMode != IS31_MATRIX_BOTH) {
+    uint8_t evenVal = (_matrixMode == IS31_MATRIX_A) ? 0xFF : 0x00;
+    uint8_t oddVal = (_matrixMode == IS31_MATRIX_A) ? 0x00 : 0xFF;
+    for (uint8_t f = 0; f < 8; f++) {
+      for (uint8_t i = 0; i <= 0x11; i++) {
+        writeRegister8(f, i, (i % 2 == 0) ? evenVal : oddVal);
+      }
+    }
+  }
+
+  return true;
+}
+
+/**************************************************************************/
+/*!
+    @brief Adafruit GFX drawPixel override for Matrix mode.
+           Handles rotation and maps to the correct matrix registers.
+    @param x The x position, starting with 0 for left-most side
+    @param y The y position, starting with 0 for top-most side
+    @param color Despite being a 16-bit value, takes 0 (off) to 255 (max on)
+*/
+/**************************************************************************/
+void Adafruit_IS31FL3731_Matrix::drawPixel(int16_t x, int16_t y,
+                                           uint16_t color) {
+  if (_matrixMode == IS31_MATRIX_BOTH) {
+    Adafruit_IS31FL3731::drawPixel(x, y, color);
+    return;
+  }
+
+  // 8x9 grid rotation
+  switch (getRotation()) {
+  case 1:
+    _swap_int16_t(x, y);
+    x = 8 - x - 1;
+    break;
+  case 2:
+    x = 8 - x - 1;
+    y = 9 - y - 1;
+    break;
+  case 3:
+    _swap_int16_t(x, y);
+    y = 9 - y - 1;
+    break;
+  }
+
+  if ((x < 0) || (x >= 8) || (y < 0) || (y >= 9))
+    return;
+  if (color > 255)
+    color = 255;
+
+  uint8_t offset = (_matrixMode == IS31_MATRIX_B) ? 8 : 0;
+  setLEDPWM(x + offset + y * 16, color, _frame);
+}
+
+/**************************************************************************/
+/*!
+    @brief Set a single pixel by linear index (0-based).
+           For single matrix modes, 0-71. For both, 0-143.
+    @param pixel The pixel number
+    @param brightness 0 (off) to 255 (max on)
+*/
+/**************************************************************************/
+void Adafruit_IS31FL3731_Matrix::setPixel(uint8_t pixel, uint8_t brightness) {
+  uint8_t maxPix = getNumPixels();
+  if (pixel >= maxPix)
+    return;
+
+  if (_matrixMode == IS31_MATRIX_BOTH) {
+    if (pixel < 72) {
+      // Matrix A
+      setLEDPWM((pixel % 8) + (pixel / 8) * 16, brightness, _frame);
+    } else {
+      // Matrix B
+      uint8_t p = pixel - 72;
+      setLEDPWM((p % 8) + 8 + (p / 8) * 16, brightness, _frame);
+    }
+  } else {
+    uint8_t offset = (_matrixMode == IS31_MATRIX_B) ? 8 : 0;
+    setLEDPWM((pixel % 8) + offset + (pixel / 8) * 16, brightness, _frame);
+  }
+}
+
+/**************************************************************************/
+/*!
+    @brief Get the total number of addressable pixels
+    @returns 72 for single matrix, 144 for both
+*/
+/**************************************************************************/
+uint8_t Adafruit_IS31FL3731_Matrix::getNumPixels(void) const {
+  return (_matrixMode == IS31_MATRIX_BOTH) ? 144 : 72;
+}

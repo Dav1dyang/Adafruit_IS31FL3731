@@ -24,6 +24,13 @@
 #define ISSI_COMMANDREGISTER 0xFD
 #define ISSI_BANK_FUNCTIONREG 0x0B // helpfully called 'page nine'
 
+/** Matrix selection for Adafruit_IS31FL3731_Matrix */
+enum IS31FL3731_MatrixType {
+  IS31_MATRIX_A = 0,   ///< CA1-CA9 only (8x9, 72 LEDs)
+  IS31_MATRIX_B = 1,   ///< CB1-CB9 only (8x9, 72 LEDs)
+  IS31_MATRIX_BOTH = 2 ///< Both matrices (16x9, 144 LEDs)
+};
+
 /**************************************************************************/
 /*!
     @brief Constructor for generic IS31FL3731 breakout version
@@ -60,6 +67,24 @@ class Adafruit_IS31FL3731_Wing : public Adafruit_IS31FL3731 {
 public:
   Adafruit_IS31FL3731_Wing(void);
   void drawPixel(int16_t x, int16_t y, uint16_t color);
+};
+
+/**************************************************************************/
+/*!
+    @brief Constructor for single-matrix or dual-matrix IS31FL3731 usage.
+    Allows addressing Matrix A (8x9), Matrix B (8x9), or Both (16x9).
+*/
+/**************************************************************************/
+class Adafruit_IS31FL3731_Matrix : public Adafruit_IS31FL3731 {
+public:
+  Adafruit_IS31FL3731_Matrix(IS31FL3731_MatrixType matrix = IS31_MATRIX_A);
+  bool begin(uint8_t addr = ISSI_ADDR_DEFAULT, TwoWire *theWire = &Wire);
+  void drawPixel(int16_t x, int16_t y, uint16_t color);
+  void setPixel(uint8_t pixel, uint8_t brightness);
+  uint8_t getNumPixels(void) const;
+
+private:
+  IS31FL3731_MatrixType _matrixMode;
 };
 
 #endif
